@@ -56,7 +56,7 @@ jobs:
           docker build --target runtime -t safecite-backend:ci -f backend/Dockerfile .
           docker build --target runtime -t safecite-frontend:ci -f frontend/Dockerfile .
       - name: Scan backend image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: safecite-backend:ci
           format: table
@@ -64,7 +64,7 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL,HIGH
       - name: Scan frontend image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: safecite-frontend:ci
           format: table

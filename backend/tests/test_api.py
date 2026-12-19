@@ -182,7 +182,9 @@ def test_raw_record_endpoint_fetches_exact_record() -> None:
             app.state.openfda = real
 
 
-def test_deep_ready_validates_fireworks_credentials() -> None:
+def test_deep_ready_validates_fireworks_credentials(monkeypatch) -> None:
+    monkeypatch.setattr("app.api.routes.get_settings", lambda: Settings(_env_file=None, fireworks_api_key="fixture"))
+
     class FakeFireworks:
         valid = True
 

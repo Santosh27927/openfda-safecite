@@ -160,7 +160,9 @@ def test_image_validation_errors_use_image_code() -> None:
     assert response.json() == {"detail": "Invalid image request", "code": "INVALID_IMAGE"}
 
 
-def test_image_lookup_returns_clear_no_printed_text_error() -> None:
+def test_image_lookup_returns_clear_no_printed_text_error(monkeypatch) -> None:
+    monkeypatch.setattr("app.api.routes.get_settings", lambda: AppSettings(_env_file=None, fireworks_api_key="fixture"))
+
     class EmptyVision:
         async def extract_image_text(self, encoded, mime_type):
             raise FireworksError("FIREWORKS_IMAGE_NO_TEXT", "No printed package text was found")
@@ -178,7 +180,9 @@ def test_image_lookup_returns_clear_no_printed_text_error() -> None:
     assert "does not identify pills by appearance" in response.json()["detail"]
 
 
-def test_image_lookup_returns_printed_text_and_requires_confirmation() -> None:
+def test_image_lookup_returns_printed_text_and_requires_confirmation(monkeypatch) -> None:
+    monkeypatch.setattr("app.api.routes.get_settings", lambda: AppSettings(_env_file=None, fireworks_api_key="fixture"))
+
     class FakeVision:
         async def extract_image_text(self, encoded, mime_type):
             assert mime_type == "image/jpeg"
