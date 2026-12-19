@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+!.env.production.example
+.venv/
+__pycache__/
+*.pyc
+data/
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+.codex/
+.pytest_cache/
+.coverage
+.vite/

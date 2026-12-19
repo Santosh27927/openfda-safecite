@@ -1,0 +1,1 @@
+"""SafeCite application package."""

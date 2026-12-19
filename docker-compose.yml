@@ -1,0 +1,82 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: test
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,backend,testserver}
+      BACKEND_PORT: "8000"
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      MAX_QUERY_LENGTH: ${MAX_QUERY_LENGTH:-500}
+      RERANK_THRESHOLD: ${RERANK_THRESHOLD:-0.35}
+      PASSAGE_SELECTION_TIMEOUT_SECONDS: ${PASSAGE_SELECTION_TIMEOUT_SECONDS:-10}
+      PASSAGE_SELECTION_MAX_TOKENS: ${PASSAGE_SELECTION_MAX_TOKENS:-4096}
+      LOOKUP_TIMEOUT_SECONDS: ${LOOKUP_TIMEOUT_SECONDS:-20}
+      MAX_CONCURRENT_LOOKUPS: ${MAX_CONCURRENT_LOOKUPS:-4}
+      OPENFDA_CACHE_TTL_SECONDS: ${OPENFDA_CACHE_TTL_SECONDS:-0}
+      OPENFDA_CACHE_MAX_ENTRIES: ${OPENFDA_CACHE_MAX_ENTRIES:-128}
+      MAX_IMAGE_BYTES: ${MAX_IMAGE_BYTES:-4000000}
+      IMAGE_EXTRACTION_TIMEOUT_SECONDS: ${IMAGE_EXTRACTION_TIMEOUT_SECONDS:-20}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_LOOKUPS_PER_MINUTE: ${RATE_LIMIT_LOOKUPS_PER_MINUTE:-30}
+      RATE_LIMIT_GLOBAL_PER_MINUTE: ${RATE_LIMIT_GLOBAL_PER_MINUTE:-300}
+      RATE_LIMIT_RAW_PER_MINUTE: ${RATE_LIMIT_RAW_PER_MINUTE:-60}
+      RATE_LIMIT_IMAGE_PER_MINUTE: ${RATE_LIMIT_IMAGE_PER_MINUTE:-10}
+      PROVIDER_MAX_RETRIES: ${PROVIDER_MAX_RETRIES:-2}
+      FIREWORKS_MAX_RETRIES: ${FIREWORKS_MAX_RETRIES:-1}
+      FIREWORKS_VISION_MODEL: ${FIREWORKS_VISION_MODEL:-auto}
+      CIRCUIT_FAILURE_THRESHOLD: ${CIRCUIT_FAILURE_THRESHOLD:-5}
+      CIRCUIT_RESET_SECONDS: ${CIRCUIT_RESET_SECONDS:-30}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: runtime
+      args:
+        CONTACT_EMAIL: ${CONTACT_EMAIL:-contact@safecite.example}
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-_}
+    ports:
+      - "${FRONTEND_PORT:-5173}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+  frontend-test:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: build
+    working_dir: /app
+    command: ["npm", "test", "--", "--run"]
+    profiles: ["test"]

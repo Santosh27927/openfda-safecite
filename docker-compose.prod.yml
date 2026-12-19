@@ -1,0 +1,74 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    env_file:
+      - .env.production
+    environment:
+      APP_ENV: production
+      ALLOWED_HOSTS: "127.0.0.1,localhost,${ALLOWED_HOSTS:?Set ALLOWED_HOSTS in .env.production}"
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:?Set FRONTEND_ORIGIN in .env.production}
+      RATE_LIMIT_ENABLED: "true"
+      FORWARDED_ALLOW_IPS: "172.16.0.0/12"
+      HSTS_SECONDS: ${HSTS_SECONDS:-0}
+      FIREWORKS_VISION_MODEL: ${FIREWORKS_VISION_MODEL:-auto}
+      MAX_IMAGE_BYTES: ${MAX_IMAGE_BYTES:-4000000}
+      IMAGE_EXTRACTION_TIMEOUT_SECONDS: ${IMAGE_EXTRACTION_TIMEOUT_SECONDS:-20}
+      RATE_LIMIT_IMAGE_PER_MINUTE: ${RATE_LIMIT_IMAGE_PER_MINUTE:-10}
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: runtime
+      args:
+        CONTACT_EMAIL: ${CONTACT_EMAIL:-contact@safecite.example}
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-_}
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /etc/nginx/conf.d:mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

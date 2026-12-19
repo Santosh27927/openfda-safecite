@@ -1,0 +1,15 @@
+.git
+.codex
+.env
+.env.*
+!.env.example
+!.env.production.example
+.venv
+**/.venv
+**/node_modules
+**/dist
+**/.vite
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/tsconfig.tsbuildinfo

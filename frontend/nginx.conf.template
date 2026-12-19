@@ -1,0 +1,116 @@
+limit_req_zone $binary_remote_addr zone=safecite_api_ip:10m rate=60r/m;
+limit_req_zone $server_name zone=safecite_api_global:10m rate=300r/m;
+limit_req_zone $binary_remote_addr zone=safecite_image_ip:10m rate=10r/m;
+
+# Docker's embedded DNS resolver. Using a runtime backend variable prevents Nginx
+# from failing startup when backend is briefly absent during simultaneous restarts.
+resolver 127.0.0.11 valid=10s ipv6=off;
+resolver_timeout 5s;
+
+server {
+    listen 8080;
+    server_name ${SERVER_NAME};
+    server_tokens off;
+    limit_req_status 429;
+    error_page 429 = @rate_limited;
+    error_page 413 = @payload_too_large;
+    limit_req_log_level warn;
+
+    root /usr/share/nginx/html;
+    index index.html;
+    client_max_body_size 16k;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 500;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    include /etc/nginx/snippets/safecite-security-headers.conf;
+    include /etc/nginx/snippets/safecite-realip*.conf;
+
+    location @rate_limited {
+        include /etc/nginx/snippets/safecite-security-headers.conf;
+        add_header Retry-After "60" always;
+        default_type application/json;
+        return 429 '{"detail":"Too many lookup requests. Please retry shortly.","code":"RATE_LIMITED"}';
+    }
+
+    location @payload_too_large {
+        include /etc/nginx/snippets/safecite-security-headers.conf;
+        default_type application/json;
+        return 413 '{"detail":"Request body is too large.","code":"PAYLOAD_TOO_LARGE"}';
+    }
+
+    location = /api/safecite/image {
+        client_max_body_size 6m;
+        limit_req zone=safecite_image_ip burst=5 nodelay;
+        # Keep one authoritative copy of the backend security headers.
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Permissions-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        set $safecite_backend "backend:8000";
+        proxy_pass http://$safecite_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 30s;
+        proxy_read_timeout 30s;
+    }
+
+    location = /api/v1/safecite/image {
+        client_max_body_size 6m;
+        limit_req zone=safecite_image_ip burst=5 nodelay;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Permissions-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        set $safecite_backend "backend:8000";
+        proxy_pass http://$safecite_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 30s;
+        proxy_read_timeout 30s;
+    }
+
+    location /api/ {
+        limit_req zone=safecite_api_ip burst=20 nodelay;
+        limit_req zone=safecite_api_global burst=60 nodelay;
+        # The backend also sets these headers. Hide its copies so the edge emits
+        # one authoritative value while proxied API responses pass through.
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Permissions-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        set $safecite_backend "backend:8000";
+        proxy_pass http://$safecite_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 30s;
+        proxy_read_timeout 30s;
+    }
+
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    location / {
+        expires -1;
+        try_files $uri $uri/ /index.html;
+    }
+}
